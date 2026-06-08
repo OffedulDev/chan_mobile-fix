@@ -3690,6 +3690,14 @@ static int handle_response_clip(struct mbl_pvt *pvt, char *buf)
 		 * hangup */
 		pvt->needchup = 1;
 
+		/* Send ATA immediately to satisfy CallKit timing requirements.
+		 * iOS (WhatsApp/FaceTime) cancels the HFP leg if ATA is not
+		 * received quickly enough. Audio will be silent until the
+		 * dialplan bridges the call. */
+		hfp_send_ata(pvt->hfp);
+		msg_queue_push(pvt, AT_OK, AT_A);
+		pvt->answered = 1;
+
 		if (ast_pbx_start(chan)) {
 			ast_log(LOG_ERROR, "[%s] unable to start pbx on incoming call\n", pvt->id);
 			mbl_ast_hangup(pvt);
