@@ -1040,6 +1040,24 @@ static int mbl_hangup(struct ast_channel *ast)
 
 	ast_mutex_lock(&pvt->lock);
 	ast_channel_set_fd(ast, 0, -1);
+	
+	/* Explicitly disconnect SCO at HCI level before closing socket.
+	 * Without this, CallKit-based calls (WhatsApp, FaceTime) send
+	 * hci_disconn_complete_evt while our socket is already closed,
+	 * causing a kernel deadlock in sco_conn_del. */
+	if (pvt->sco_socket != -1) {
+	    struct hci_conn_info_req *cr;
+	    cr = ast_alloca(sizeof(*cr) + sizeof(struct hci_conn_info));
+	    bacpy(&cr->bdaddr, &pvt->addr);
+	    cr->type = SCO_LINK;
+	    if (ioctl(pvt->adapter->hci_socket, HCIGETCONNINFO, (unsigned long)cr) == 0) {
+	        hci_disconnect(pvt->adapter->hci_socket,
+	                      cr->conn_info->handle,
+	                      HCI_OE_USER_ENDED_CONNECTION,
+	                      1000);
+	    }
+	}
+	
 	close(pvt->sco_socket);
 	pvt->sco_socket = -1;
 
